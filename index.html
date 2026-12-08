@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>確認中</title>
+<style>
+  body { font-family: sans-serif; margin: 16px; line-height: 1.6; }
+  textarea { width: 100%; height: 9em; font-size: 12px; }
+  button { font-size: 16px; padding: 8px 16px; margin: 8px 0; }
+  .err { color: #b00020; }
+  pre { white-space: pre-wrap; word-break: break-all; font-size: 12px; }
+</style>
+<!--
+  Feasibility spike only (docs/hospital_protocol_draft.md §4.1.1 / §4.1.3). Not production code.
+  The page holds no secret and stores nothing: it asks LINE for an ID token and hands it on.
+  For production, pin the SDK to a fixed version and add Subresource Integrity and a CSP;
+  the auto-updating "edge" path below cannot carry an integrity hash.
+-->
+<script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+</head>
+<body>
+<p id="status">読み込み中…</p>
+<div id="out"></div>
+
+<script>
+// ---- Settings (none of these is a secret; do not put channel secrets or access tokens here) ----
+const CONFIG = {
+  // LIFF ID issued in the LINE Developers console (e.g. "1234567890-AbCdEfGh").
+  liffId: "",
+  // Google Form "viewform" URL. Leave empty for the first check: the page then only
+  // shows the ID token so that it can be verified by hand from a terminal.
+  formUrl: "",
+  // Prefill parameter name of the form item that receives the ID token (e.g. "entry.123456789").
+  tokenEntry: ""
+};
+
+const statusEl = document.getElementById("status");
+const outEl = document.getElementById("out");
+
+function fail(message) {
+  statusEl.textContent = message;
+  statusEl.className = "err";
+}
+
+async function main() {
+  if (!CONFIG.liffId) {
+    fail("設定エラー: liffId が未設定です。");
+    return;
+  }
+  await liff.init({ liffId: CONFIG.liffId });
+
+  // Outside the LINE app the user is not logged in yet; send them through LINE Login once.
+  if (!liff.isLoggedIn()) {
+    liff.login({ redirectUri: location.href });
+    return;
+  }
+
+  // Scope must be "openid" only. With "profile" the token would also carry the display
+  // name and picture URL, which must not reach the form sheet.
+  const idToken = liff.getIDToken();
+  if (!idToken) {
+    fail("ID トークンを取得できませんでした（LIFF のスコープに openid があるか確認）。");
+    return;
+  }
+
+  if (CONFIG.formUrl && CONFIG.tokenEntry) {
+    // Hand the token to the form as a prefilled value. The server side verifies it against
+    // LINE within its one-hour lifetime; this page never learns who the participant is.
+    const url = new URL(CONFIG.formUrl);
+    url.searchParams.set("usp", "pp_url");
+    url.searchParams.set(CONFIG.tokenEntry, idToken);
+    statusEl.textContent = "フォームを開きます…";
+    location.replace(url.toString());
+    return;
+  }
+
+  // Check mode: show what the page obtained, for manual verification.
+  statusEl.textContent = "ID トークンを取得しました（確認用の表示）。";
+  const claims = liff.getDecodedIDToken() || {};
+  const info = {
+    inLineApp: liff.isInClient(),
+    os: liff.getOS(),
+    // Claim names only: shows at a glance whether name/picture leaked into the token.
+    claimNames: Object.keys(claims),
+    expiresAt: claims.exp ? new Date(claims.exp * 1000).toISOString() : null
+  };
+  const pre = document.createElement("pre");
+  pre.textContent = JSON.stringify(info, null, 2);
+  const ta = document.createElement("textarea");
+  ta.readOnly = true;
+  ta.value = idToken;
+  const btn = document.createElement("button");
+  btn.textContent = "ID トークンをコピー";
+  btn.onclick = async () => {
+    try { await navigator.clipboard.writeText(idToken); btn.textContent = "コピーしました"; }
+    catch (e) { ta.select(); }
+  };
+  outEl.append(pre, btn, ta);
+}
+
+main().catch((e) => fail("エラー: " + (e && e.message ? e.message : e)));
+</script>
+</body>
+</html>
