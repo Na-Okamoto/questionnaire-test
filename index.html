@@ -5,103 +5,54 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<title>確認中</title>
-<style>
-  body { font-family: sans-serif; margin: 16px; line-height: 1.6; }
-  textarea { width: 100%; height: 9em; font-size: 12px; }
-  button { font-size: 16px; padding: 8px 16px; margin: 8px 0; }
-  .err { color: #b00020; }
-  pre { white-space: pre-wrap; word-break: break-all; font-size: 12px; }
-</style>
 <!--
-  Feasibility spike only (docs/hospital_protocol_draft.md §4.1.1 / §4.1.3). Not production code.
-  The page holds no secret and stores nothing: it asks LINE for an ID token and hands it on.
-  For production, pin the SDK to a fixed version and add Subresource Integrity and a CSP;
-  the auto-updating "edge" path below cannot carry an integrity hash.
+  Feasibility spike only (docs/hospital_protocol_draft.md §4.1.4). Not production code.
+  Staff screen: turns a research ID into a QR code for the participant to scan. Everything
+  happens in this browser tab. The policy below forbids every network request from the
+  page after its own files have loaded (no connect-src, no remote images or scripts), so
+  the typed ID cannot leave the device through this page. Nothing is stored either.
 -->
-<script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>登録用 QR（検証）</title>
+<style>
+  body { font-family: sans-serif; margin: 16px; line-height: 1.6; max-width: 480px; }
+  label { display: block; margin-top: 12px; }
+  input[type="text"] { width: 100%; font-size: 20px; padding: 8px; box-sizing: border-box; }
+  fieldset { margin: 12px 0; padding: 8px 12px; }
+  button { font-size: 16px; padding: 8px 16px; margin: 8px 8px 8px 0; }
+  .err { color: #b00020; }
+  #shown { font-size: 28px; font-weight: bold; letter-spacing: 0.08em; word-break: break-all; margin: 12px 0 4px; }
+  /* A QR code needs a light quiet zone around it, also when the page is in dark mode. */
+  #qr { background: #fff; padding: 32px; display: inline-block; }
+  #qr canvas { display: block; width: 100%; max-width: 320px; height: auto; image-rendering: pixelated; }
+  [hidden] { display: none !important; }
+</style>
+<script src="vendor/qrcode.js"></script>
+<script src="config.js"></script>
 </head>
 <body>
-<p id="status">読み込み中…</p>
-<div id="out"></div>
+<h1>登録用 QR（検証）</h1>
+<p>研究 ID を入力すると、参加者に読み取ってもらう QR を表示します。入力した値はこの画面の外に送られず、保存もされません。検証では合成の値だけを使ってください。</p>
 
-<script>
-// ---- Settings (none of these is a secret; do not put channel secrets or access tokens here) ----
-const CONFIG = {
-  // LIFF ID issued in the LINE Developers console (e.g. "1234567890-AbCdEfGh").
-  liffId: "2013064498-lWquQMEs",
-  // Google Form "viewform" URL. Leave empty for the first check: the page then only
-  // shows the ID token so that it can be verified by hand from a terminal.
-  formUrl: "https://docs.google.com/forms/d/e/1FAIpQLSdSVSbhVfBOmE9mosiJl7Id4aSEjoK2zzkToKnv0MdsMPEatg/viewform",
-  // Prefill parameter name of the form item that receives the ID token (e.g. "entry.123456789").
-  tokenEntry: "entry.1993432247"
-};
+<label for="rid">研究 ID</label>
+<input type="text" id="rid" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="64">
 
-const statusEl = document.getElementById("status");
-const outEl = document.getElementById("out");
+<fieldset>
+  <legend>URL への載せ方（検証で比べる）</legend>
+  <label><input type="radio" name="place" id="place-fragment" value="fragment" checked> # の後ろ（ページの置き場所に送られない）</label>
+  <label><input type="radio" name="place" id="place-query" value="query"> ? の後ろ</label>
+</fieldset>
 
-function fail(message) {
-  statusEl.textContent = message;
-  statusEl.className = "err";
-}
+<button type="button" id="make">QR を表示</button>
+<button type="button" id="clear">消す</button>
+<p id="message" class="err" role="alert"></p>
 
-async function main() {
-  if (!CONFIG.liffId) {
-    fail("設定エラー: liffId が未設定です。");
-    return;
-  }
-  await liff.init({ liffId: CONFIG.liffId });
+<div id="result" hidden>
+  <p>この研究 ID の QR です。参加者に見せる前に、値を確かめてください。</p>
+  <div id="shown"></div>
+  <div id="qr"><canvas id="canvas" width="1" height="1"></canvas></div>
+</div>
 
-  // Outside the LINE app the user is not logged in yet; send them through LINE Login once.
-  if (!liff.isLoggedIn()) {
-    liff.login({ redirectUri: location.href });
-    return;
-  }
-
-  // Scope must be "openid" only. With "profile" the token would also carry the display
-  // name and picture URL, which must not reach the form sheet.
-  const idToken = liff.getIDToken();
-  if (!idToken) {
-    fail("ID トークンを取得できませんでした（LIFF のスコープに openid があるか確認）。");
-    return;
-  }
-
-  if (CONFIG.formUrl && CONFIG.tokenEntry) {
-    // Hand the token to the form as a prefilled value. The server side verifies it against
-    // LINE within its one-hour lifetime; this page never learns who the participant is.
-    const url = new URL(CONFIG.formUrl);
-    url.searchParams.set("usp", "pp_url");
-    url.searchParams.set(CONFIG.tokenEntry, idToken);
-    statusEl.textContent = "フォームを開きます…";
-    location.replace(url.toString());
-    return;
-  }
-
-  // Check mode: show what the page obtained, for manual verification.
-  statusEl.textContent = "ID トークンを取得しました（確認用の表示）。";
-  const claims = liff.getDecodedIDToken() || {};
-  const info = {
-    inLineApp: liff.isInClient(),
-    os: liff.getOS(),
-    // Claim names only: shows at a glance whether name/picture leaked into the token.
-    claimNames: Object.keys(claims),
-    expiresAt: claims.exp ? new Date(claims.exp * 1000).toISOString() : null
-  };
-  const pre = document.createElement("pre");
-  pre.textContent = JSON.stringify(info, null, 2);
-  const ta = document.createElement("textarea");
-  ta.readOnly = true;
-  ta.value = idToken;
-  const btn = document.createElement("button");
-  btn.textContent = "ID トークンをコピー";
-  btn.onclick = async () => {
-    try { await navigator.clipboard.writeText(idToken); btn.textContent = "コピーしました"; }
-    catch (e) { ta.select(); }
-  };
-  outEl.append(pre, btn, ta);
-}
-
-main().catch((e) => fail("エラー: " + (e && e.message ? e.message : e)));
-</script>
+<script src="staff.js"></script>
 </body>
 </html>
