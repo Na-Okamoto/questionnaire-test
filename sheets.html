@@ -76,8 +76,6 @@ ol, ul { margin: 0 0 1.5mm; padding-left: 5.5mm; }
 .controls input[type="text"], .controls input[type="number"] { font-size: 12pt; padding: 1.5mm 2mm; width: 100%; }
 .controls .short { display: flex; gap: 6mm; }
 .controls .short > div { flex: 1; }
-.controls fieldset { margin: 4mm 0 0; padding: 2mm 4mm; }
-.controls fieldset label { font-weight: 400; margin-top: 1mm; }
 .controls button { font-size: 12pt; padding: 2mm 5mm; margin: 4mm 3mm 0 0; }
 .controls .err { color: #b00020; font-weight: 700; }
 .controls .hint { font-size: 9.5pt; color: #333; font-weight: 400; }
@@ -101,11 +99,6 @@ ol, ul { margin: 0 0 1.5mm; padding-left: 5.5mm; }
   <label for="study">研究名</label><input type="text" id="study" value="○○○○に関する研究（仮称）" maxlength="60">
   <label for="facility">施設名</label><input type="text" id="facility" value="○○病院" maxlength="40">
   <label for="contact">問い合わせ先</label><input type="text" id="contact" value="○○病院 ○○科 研究担当　電話 000-000-0000（平日 9:00〜17:00）" maxlength="80">
-  <fieldset>
-    <legend>値の URL への載せ方（検証で比べる）</legend>
-    <label><input type="radio" name="place" id="place-fragment" value="fragment" checked> # の後ろ</label>
-    <label><input type="radio" name="place" id="place-query" value="query"> ? の後ろ</label>
-  </fieldset>
   <button type="button" id="make" disabled>用紙を作る</button>
   <button type="button" id="print" disabled>印刷する</button>
   <p class="hint">印刷では、用紙を A4、余白を「なし」、倍率を 100% にしてください。中央（上から 148.5 mm）にミシン目のある用紙を想定しています。</p>

@@ -111,11 +111,11 @@
     return facility.facility + "." + toBase64Url(joined);
   }
 
-  function liffUrl(name, value, place) {
-    // index.html reads "s" (sealed) or "rid" (plain) from the query or from the fragment.
-    const param = name + "=" + encodeURIComponent(value);
+  function liffUrl(name, value) {
+    // index.html reads "s" (sealed) or "rid" (plain). The value goes after "#": a query
+    // would certainly be sent to LINE's server with the request for the LIFF URL.
     const base = "https://liff.line.me/" + encodeURIComponent(CONFIG.liffId);
-    return place === "query" ? base + "?" + param : base + "#" + param;
+    return base + "#" + name + "=" + encodeURIComponent(value);
   }
 
   function researchId(prefix, serial) {
@@ -175,7 +175,6 @@
       start: start,
       count: count,
       fields: { study: text("study"), facility: text("facility"), contact: text("contact") },
-      place: document.getElementById("place-query").checked ? "query" : "fragment",
     };
   }
 
@@ -198,8 +197,8 @@
           node.textContent = values[node.dataset.f] || "";
         });
         const url = facility.plain
-          ? liffUrl("rid", rid, input.place)
-          : liffUrl("s", await seal(facility, rid), input.place);
+          ? liffUrl("rid", rid)
+          : liffUrl("s", await seal(facility, rid));
         drawQr(sheet.querySelector("canvas"), url);
         built.appendChild(sheet);
       }
