@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<!--
+  Feasibility spike only (docs/hospital_protocol_draft.md §4.1.5). Not production code.
+  Sheet maker: prints registration sheets for a run of research IDs (facility prefix +
+  serial number). Each A4 sheet has the participant's copy with a QR above the middle
+  perforation and the facility's stub below it. Everything happens in this browser tab:
+  the policy below forbids every network request after the page's own files have loaded,
+  and nothing is stored, so the page does not remember which numbers were printed.
+  Opened plainly, the QR is the unsigned URL the staff screen builds (LIFF URL + research
+  ID). Opened through a facility's link (sheets.html#k=<facility>.<key>), the QR carries
+  the research ID sealed with that key instead; see sheets.js.
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>登録用紙の作成（試作）</title>
+<style>
+@page { size: A4; margin: 0; }
+* { box-sizing: border-box; }
+html { background: #d9d9d9; }
+body { margin: 0; color: #111; font-size: 10pt; line-height: 1.5;
+  font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", "Meiryo", sans-serif; }
+.page { width: 210mm; height: 297mm; margin: 8mm auto; background: #fff; position: relative;
+  overflow: hidden; page-break-after: always; box-shadow: 0 1px 6px rgba(0,0,0,.3); }
+.half { height: 148.5mm; padding: 10mm 15mm 9mm; position: relative; overflow: hidden; }
+.cut { position: absolute; left: 0; right: 0; top: 148.5mm; border-top: 0.3mm dashed #555; }
+.cut span { position: absolute; left: 50%; top: -2.6mm; transform: translateX(-50%);
+  background: #fff; padding: 0 3mm; font-size: 7.5pt; color: #555; }
+h1 { font-size: 14pt; margin: 0 0 1mm; }
+p { margin: 0 0 1.5mm; }
+ol, ul { margin: 0 0 1.5mm; padding-left: 5.5mm; }
+.study { font-size: 9pt; color: #333; }
+.cols { display: flex; gap: 7mm; align-items: flex-start; }
+.cols > .grow { flex: 1; }
+.qrbox { text-align: center; font-size: 8.5pt; font-weight: 700; border: 0.3mm solid #445; padding: 2mm 3mm; }
+.qrbox canvas { display: block; width: 36mm; height: 36mm; margin: 0 auto 1mm; }
+.id { font-family: "SFMono-Regular", Consolas, "Courier New", monospace; font-size: 15pt;
+  font-weight: 700; letter-spacing: 0.06em; white-space: nowrap; }
+.notes { font-size: 8.5pt; }
+.notes li { margin-bottom: 0.5mm; }
+.fields { font-size: 10pt; }
+.fields div { margin-bottom: 2.6mm; }
+.line { display: inline-block; border-bottom: 0.3mm solid #111; min-width: 34mm; height: 5mm;
+  vertical-align: bottom; }
+.line.long { min-width: 70mm; }
+.box { display: inline-block; width: 3.6mm; height: 3.6mm; border: 0.3mm solid #111;
+  vertical-align: -0.5mm; margin-right: 1.2mm; }
+.foot { position: absolute; left: 15mm; right: 15mm; bottom: 5mm; font-size: 7.5pt; color: #444;
+  display: flex; justify-content: space-between; }
+.top { display: flex; justify-content: space-between; align-items: flex-start; gap: 6mm; }
+.top h1 { font-size: 17pt; margin-top: 1mm; }
+.idbox { border: 0.5mm solid #445; padding: 1.5mm 5mm 2mm; min-width: 58mm; }
+.idbox .cap { display: block; font-size: 8.5pt; font-weight: 700; }
+.idbox .id { font-size: 21pt; }
+.notice { border: 0.3mm solid #445; background: #eef0f4; padding: 2.5mm 5mm; margin: 3mm 0; }
+.notice p { margin: 0; font-size: 13pt; font-weight: 700; }
+.notice p.sub { font-size: 10.5pt; }
+.band { border: 0.3mm solid #445; background: #e6e9ee; padding: 2mm 5mm; font-size: 14pt;
+  font-weight: 700; }
+.bigid { margin: 2mm 0 3mm; }
+.bigid .cap { font-size: 15pt; font-weight: 700; margin-right: 5mm; }
+.bigid .id { font-size: 21pt; }
+.entry { border: 0.4mm solid #445; padding: 3mm 5mm 4mm; }
+.entry .row { display: flex; align-items: flex-end; gap: 4mm; margin-top: 6mm; font-weight: 700; }
+.entry .row span:first-child { width: 22mm; }
+.entry .rule { flex: 1; border-bottom: 0.3mm solid #333; height: 6mm; }
+.qrbox canvas { image-rendering: pixelated; }
+.controls { max-width: 190mm; margin: 6mm auto; padding: 5mm 7mm; background: #fff; font-size: 11pt;
+  box-shadow: 0 1px 6px rgba(0,0,0,.3); }
+.controls h1 { font-size: 15pt; margin-bottom: 2mm; }
+.controls label { display: block; margin-top: 3mm; font-weight: 700; }
+.controls input[type="text"], .controls input[type="number"] { font-size: 12pt; padding: 1.5mm 2mm; width: 100%; }
+.controls .short { display: flex; gap: 6mm; }
+.controls .short > div { flex: 1; }
+.controls fieldset { margin: 4mm 0 0; padding: 2mm 4mm; }
+.controls fieldset label { font-weight: 400; margin-top: 1mm; }
+.controls button { font-size: 12pt; padding: 2mm 5mm; margin: 4mm 3mm 0 0; }
+.controls .err { color: #b00020; font-weight: 700; }
+.controls .hint { font-size: 9.5pt; color: #333; font-weight: 400; }
+.trial { color: #a00; }
+[hidden] { display: none !important; }
+@media print { html { background: #fff; } .page { margin: 0; box-shadow: none; } .controls { display: none; } }
+</style>
+<script src="vendor/qrcode.js"></script>
+<script src="config.js"></script>
+</head>
+<body>
+<div class="controls">
+  <h1>登録用紙の作成（試作）</h1>
+  <p>研究 ID の開始番号と枚数を入れると、登録用の QR を載せた用紙を作ります。入力した値はこの画面の外に送られず、保存もされません。<span class="trial">試作です。架空の研究 ID だけを使ってください。</span></p>
+  <div class="short">
+    <div><label for="prefix">施設の記号</label><input type="text" id="prefix" value="" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
+    <div><label for="start">開始番号</label><input type="number" id="start" value="1" min="1" max="999999" step="1"></div>
+    <div><label for="count">枚数（50 まで）</label><input type="number" id="count" value="2" min="1" max="50" step="1"></div>
+  </div>
+  <p class="hint">この画面は刷った番号を覚えません。開始番号には、前回刷った最後の番号の次を入れてください。</p>
+  <label for="study">研究名</label><input type="text" id="study" value="○○○○に関する研究（仮称）" maxlength="60">
+  <label for="facility">施設名</label><input type="text" id="facility" value="○○病院" maxlength="40">
+  <label for="contact">問い合わせ先</label><input type="text" id="contact" value="○○病院 ○○科 研究担当　電話 000-000-0000（平日 9:00〜17:00）" maxlength="80">
+  <fieldset>
+    <legend>値の URL への載せ方（検証で比べる）</legend>
+    <label><input type="radio" name="place" id="place-fragment" value="fragment" checked> # の後ろ</label>
+    <label><input type="radio" name="place" id="place-query" value="query"> ? の後ろ</label>
+  </fieldset>
+  <button type="button" id="make" disabled>用紙を作る</button>
+  <button type="button" id="print" disabled>印刷する</button>
+  <p class="hint">印刷では、用紙を A4、余白を「なし」、倍率を 100% にしてください。中央（上から 148.5 mm）にミシン目のある用紙を想定しています。</p>
+  <p id="mode" class="hint"></p>
+  <p id="message" class="err" role="alert"></p>
+</div>
+
+<div id="sheets"></div>
+
+<template id="sheet">
+<section class="page">
+  <div class="half">
+    <div class="top">
+      <div>
+        <p class="study"><span data-f="study"></span>　｜　ご本人用</p>
+        <h1>LINE 登録のご案内</h1>
+      </div>
+      <div class="idbox"><span class="cap">研究 ID</span><span class="id" data-f="rid"></span></div>
+    </div>
+    <div class="notice">
+      <p>この QR コードは、あなた専用です。</p>
+      <p class="sub">ほかの方に渡したり、写真を送ったりしないでください。</p>
+    </div>
+    <div class="cols">
+      <div class="grow">
+        <p><b>登録の手順</b></p>
+        <ol>
+          <li>スマートフォンのカメラか LINE で、右の QR コードを読み取ります。</li>
+          <li>研究用の LINE 公式アカウントを友だちに追加します。</li>
+          <li>表示された画面で「送信」を押します。</li>
+          <li>数分以内に、LINE に登録完了のお知らせが届きます。</li>
+        </ol>
+        <ul class="notes">
+          <li>LINE の登録は、研究への同意に代わるものではありません。</li>
+          <li>LINE のトークに、お名前・ご病状などを書かないでください。</li>
+          <li>「すでに登録されています」と表示された場合は、担当者にお知らせください。</li>
+          <li>参加を取りやめる場合は、下記へご連絡ください。LINE のブロックだけでは取りやめになりません。</li>
+        </ul>
+      </div>
+      <div class="qrbox"><canvas width="1" height="1"></canvas>ご本人用<br>登録用 QR コード</div>
+    </div>
+    <p class="notes"><b>お問い合わせ先</b>　<span data-f="contact"></span></p>
+    <p class="notes">お問い合わせの際は、研究 ID <b data-f="rid"></b> をお伝えください。</p>
+    <div class="foot"><span>登録用紙 試作</span><span class="trial">試作（研究 ID は架空）</span></div>
+  </div>
+  <div class="cut"><span>✂ 切り取り線（ミシン目）</span></div>
+  <div class="half">
+    <div class="band">院内保管用　｜　ご本人には渡さないでください</div>
+    <div class="top" style="margin-top:3mm">
+      <p><b>研究 ID と患者 ID の対応票</b></p>
+      <p class="study"><span data-f="study"></span>　<span data-f="facility"></span>　｜　ご本人用配布用紙の控え</p>
+    </div>
+    <p class="bigid"><span class="cap">研究 ID</span><span class="id" data-f="rid"></span></p>
+    <div class="entry">
+      <p><b>患者 ID と患者氏名を記入してください。</b>　<span class="notes">両方を記載した患者ラベルの貼付でも可</span></p>
+      <div class="row"><span>患者 ID</span><span class="rule"></span></div>
+      <div class="row"><span>患者氏名</span><span class="rule"></span></div>
+    </div>
+    <div class="fields" style="margin-top:4mm">
+      <div><span class="box"></span>登録完了のお知らせが本人の端末に届いたことを確認した　　担当者　<span class="line"></span></div>
+    </div>
+    <p class="notes">同意書と同じ方法で保管してください。</p>
+    <div class="foot"><span>登録用紙 試作</span><span class="trial">試作（研究 ID は架空）</span></div>
+  </div>
+</section>
+</template>
+
+<script src="sheets.js"></script>
+</body>
+</html>
