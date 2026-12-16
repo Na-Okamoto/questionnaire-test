@@ -45,15 +45,23 @@ function fail(message) {
 // to the static host). Read it only after liff.init() has resolved, because LIFF restores
 // the extra query and fragment during init. The name is not "code": LINE Login uses that
 // query parameter for its own redirect.
+//
+// A printed sheet (sheets.html, §4.1.5) carries "s" instead: the research ID sealed with
+// the facility's key. This page cannot open it and passes it on as it is, into the same
+// form item; the matching step opens it. "s" wins when both are present.
 const RID_MAX_LENGTH = 64;
+const SEALED_MAX_LENGTH = 160;
 
 function readResearchId() {
-  const pick = (text) => (new URLSearchParams(text).get("rid") || "").trim().slice(0, RID_MAX_LENGTH);
-  const fromQuery = pick(location.search);
-  if (fromQuery) return { value: fromQuery, from: "query" };
-  const fromFragment = pick(location.hash.replace(/^#/, ""));
-  if (fromFragment) return { value: fromFragment, from: "fragment" };
-  return { value: "", from: null };
+  const pick = (text, name, max) => (new URLSearchParams(text).get(name) || "").trim().slice(0, max);
+  const places = [["query", location.search], ["fragment", location.hash.replace(/^#/, "")]];
+  for (const [name, max, kind] of [["s", SEALED_MAX_LENGTH, "sealed"], ["rid", RID_MAX_LENGTH, "plain"]]) {
+    for (const [from, text] of places) {
+      const value = pick(text, name, max);
+      if (value) return { value: value, from: from, kind: kind };
+    }
+  }
+  return { value: "", from: null, kind: null };
 }
 
 async function main() {
@@ -105,6 +113,7 @@ async function main() {
     claimNames: Object.keys(claims),
     // Where the research ID arrived and how long it is; the value itself is not shown.
     ridFrom: rid.from,
+    ridKind: rid.kind,
     ridLength: rid.value.length,
     expiresAt: claims.exp ? new Date(claims.exp * 1000).toISOString() : null
   };
