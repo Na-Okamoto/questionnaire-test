@@ -30,7 +30,10 @@
 // Settings live in config.js, next to this file (see README.md for the keys). They are
 // served to every visitor, so they are public by nature. Never put a channel secret or an
 // access token there.
-const CONFIG = Object.assign({ liffId: "", formUrl: "", tokenEntry: "", codeEntry: "" }, window.SPIKE_CONFIG || {});
+const CONFIG = Object.assign(
+  { liffId: "", formUrl: "", tokenEntry: "", codeEntry: "", facilityEntry: "" },
+  window.SPIKE_CONFIG || {}
+);
 
 const statusEl = document.getElementById("status");
 const outEl = document.getElementById("out");
@@ -64,6 +67,26 @@ function readResearchId() {
   return { value: "", from: null, kind: null };
 }
 
+// The facility the registration belongs to, for the form item that the registration job
+// reads as the facility column. A plain QR carries it as "fac", next to "rid". A sealed
+// value already starts with its facility ("<facility>.<sealed>"), so nothing more is
+// carried for it. Anything that is not a facility code is dropped, and the row then
+// arrives without a facility and is refused where registrations are matched.
+const FACILITY_PATTERN = /^[A-Z0-9]{1,6}$/;
+
+function readFacility(rid) {
+  let value = "";
+  if (rid.kind === "sealed") {
+    value = rid.value.split(".")[0];
+  } else {
+    for (const text of [location.search, location.hash.replace(/^#/, "")]) {
+      value = (new URLSearchParams(text).get("fac") || "").trim();
+      if (value) break;
+    }
+  }
+  return FACILITY_PATTERN.test(value) ? value : "";
+}
+
 async function main() {
   if (!CONFIG.liffId) {
     fail("設定エラー: liffId が未設定です（config.js を確認）。");
@@ -86,6 +109,7 @@ async function main() {
   }
 
   const rid = readResearchId();
+  const facility = readFacility(rid);
 
   if (CONFIG.formUrl && CONFIG.tokenEntry) {
     // Hand the token to the form as a prefilled value. The server side verifies it against
@@ -97,6 +121,9 @@ async function main() {
     // next to the token, so one sheet row carries both.
     if (CONFIG.codeEntry && rid.value) {
       url.searchParams.set(CONFIG.codeEntry, rid.value);
+    }
+    if (CONFIG.facilityEntry && facility) {
+      url.searchParams.set(CONFIG.facilityEntry, facility);
     }
     statusEl.textContent = "フォームを開きます…";
     location.replace(url.toString());
@@ -115,6 +142,7 @@ async function main() {
     ridFrom: rid.from,
     ridKind: rid.kind,
     ridLength: rid.value.length,
+    facilityFound: Boolean(facility),
     expiresAt: claims.exp ? new Date(claims.exp * 1000).toISOString() : null
   };
   const pre = document.createElement("pre");

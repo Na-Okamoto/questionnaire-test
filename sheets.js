@@ -112,7 +112,7 @@
   }
 
   function liffUrl(name, value) {
-    // index.html reads "s" (sealed) or "rid" (plain). The value goes after "#": a query
+    // index.html reads "s" (sealed) or "rid" + "fac" (plain). The value goes after "#": a query
     // would certainly be sent to LINE's server with the request for the LIFF URL.
     const base = "https://liff.line.me/" + encodeURIComponent(CONFIG.liffId);
     return base + "#" + name + "=" + encodeURIComponent(value);
@@ -197,7 +197,8 @@
           node.textContent = values[node.dataset.f] || "";
         });
         const url = facility.plain
-          ? liffUrl("rid", rid)
+          ? // A plain QR names its facility as "fac"; a sealed value starts with it.
+            liffUrl("rid", rid) + "&fac=" + encodeURIComponent(input.prefix)
           : liffUrl("s", await seal(facility, rid));
         drawQr(sheet.querySelector("canvas"), url);
         built.appendChild(sheet);

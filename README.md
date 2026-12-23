@@ -21,6 +21,9 @@ window.SPIKE_CONFIG = {
   // Prefill parameter name of the form item that receives the research ID carried by a
   // staff QR. Empty = the ID is not passed on.
   codeEntry: "",
+  // Prefill parameter name of the form item that receives the facility code: "fac" of a
+  // plain QR, or the part before "." of a sealed value. Empty = the facility is not passed on.
+  facilityEntry: "",
 };
 ```
 

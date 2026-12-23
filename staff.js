@@ -12,6 +12,7 @@
   const MODULE_PIXELS = 8;
 
   const input = document.getElementById("rid");
+  const facilityInput = document.getElementById("fac");
   const message = document.getElementById("message");
   const result = document.getElementById("result");
   const shown = document.getElementById("shown");
@@ -26,10 +27,10 @@
     message.textContent = "";
   }
 
-  function liffUrl(rid, place) {
-    // index.html reads "rid" from the query or from the fragment. "code" is avoided because
-    // LINE Login uses that parameter name in its own redirect.
-    const param = "rid=" + encodeURIComponent(rid);
+  function liffUrl(rid, facility, place) {
+    // index.html reads "rid" and "fac" from the query or from the fragment. "code" is
+    // avoided because LINE Login uses that parameter name in its own redirect.
+    const param = "rid=" + encodeURIComponent(rid) + "&fac=" + encodeURIComponent(facility);
     const base = "https://liff.line.me/" + encodeURIComponent(CONFIG.liffId);
     return place === "query" ? base + "?" + param : base + "#" + param;
   }
@@ -62,6 +63,11 @@
       message.textContent = "設定エラー: liffId が未設定です（config.js を確認）。";
       return;
     }
+    const facility = facilityInput.value.trim().toUpperCase();
+    if (!/^[A-Z0-9]{1,6}$/.test(facility)) {
+      message.textContent = "施設の記号は、半角の英数字 1〜6 文字で入力してください。";
+      return;
+    }
     const rid = input.value.trim();
     if (!rid) {
       message.textContent = "研究 ID を入力してください。";
@@ -73,13 +79,13 @@
     }
     const place = document.getElementById("place-query").checked ? "query" : "fragment";
     try {
-      draw(liffUrl(rid, place));
+      draw(liffUrl(rid, facility, place));
     } catch (error) {
       message.textContent = "QR を作れませんでした。";
       return;
     }
     // Shown large so that a typing mistake is caught before the participant scans.
-    shown.textContent = rid;
+    shown.textContent = facility + "　" + rid;
     result.hidden = false;
   }
 
@@ -89,6 +95,7 @@
   });
   // A changed ID must never sit next to a QR that was built from the previous one.
   input.addEventListener("input", clearResult);
+  facilityInput.addEventListener("input", clearResult);
   document.getElementById("clear").addEventListener("click", function () {
     input.value = "";
     clearResult();
